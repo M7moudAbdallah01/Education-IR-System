@@ -1,0 +1,12 @@
+tests:
+
+
+python main.py
+
+OR
+
+python main.py "D:\Projects\Education-IR-System\project_datasets_Fall2026\project_datasets_Fall2026\1. Healthcare" "D:\Projects\Education-IR-System\output"
+
+
+
+python test_results.py

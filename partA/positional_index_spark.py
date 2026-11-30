@@ -7,7 +7,7 @@ import sys
 from pyspark.sql import SparkSession
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_DIR = os.path.join(PROJECT_ROOT, "dataSet")
+DATA_DIR = os.path.join(PROJECT_ROOT, "Dataset")
 OUTPUT_FILE = os.path.join(PROJECT_ROOT, "output", "positional_index.json")
 
 def doc_number(doc_id):

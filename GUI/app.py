@@ -13,7 +13,8 @@ from helpers import (
     DEFAULT_OUTPUT_DIR, load_data, setup_style
 )
 from runner import (
-    list_txt_files, make_output_dir, run_pipeline, remove_incomplete_output
+    list_txt_files, make_output_dir, run_pipeline, remove_incomplete_output,
+    output_matches_dataset, rebuild_output
 )
 
 from start_page import start_page
@@ -166,24 +167,76 @@ def main():
         show("Home")
 
     # -----------------------------------------------------------------
-    # Use default dataset: only read and display what is in output/
+    # Use default dataset: the Dataset folder of the project.
+    # If output/ already holds its results they are opened at once;
+    # otherwise the pipeline is run in a worker thread (window stays alive).
     # -----------------------------------------------------------------
     def use_default_dataset():
-        try:
-            open_dataset(DEFAULT_OUTPUT_DIR, "", True)
-        except FileNotFoundError as error:
+        default_dataset = os.path.join(PROJECT_ROOT, "Dataset")
+
+        if not list_txt_files(default_dataset):
             messagebox.showerror(
                 "Default dataset not found",
-                "The output folder does not contain all the generated result files.\n\n"
-                "Run main.py first, or use 'Browse for new dataset'.\n\n" + str(error),
+                "No .txt files were found in the Dataset folder:\n"
+                + default_dataset,
                 parent=root
             )
-        except Exception as error:
+            return
+
+        def open_default():
+            try:
+                open_dataset(DEFAULT_OUTPUT_DIR, "", True)
+            except Exception as error:
+                messagebox.showerror(
+                    "Loading Error",
+                    "Could not load the default dataset.\n\n"
+                    "{}: {}".format(type(error).__name__, error),
+                    parent=root
+                )
+
+        # Fast path: results in output/ already belong to Dataset/.
+        if output_matches_dataset(default_dataset, DEFAULT_OUTPUT_DIR):
+            open_default()
+            return
+
+        # Slow path (first run, or output/ holds another dataset's results).
+        progress, bar = show_progress_window("Default Dataset")
+        state = {"error": None, "done": False}
+
+        def worker():
+            try:
+                rebuild_output(default_dataset, DEFAULT_OUTPUT_DIR)
+            except BaseException as error:  # also catches SystemExit
+                state["error"] = error
+            finally:
+                state["done"] = True
+
+        def finish():
+            bar.stop()
+            progress.grab_release()
+            progress.destroy()
+
+            if state["error"] is None:
+                open_default()
+                return
+
+            error = state["error"]
             messagebox.showerror(
-                "Loading Error",
-                "Could not load the default dataset.\n\n" + str(error),
+                "Default Dataset Error",
+                "Could not process the default Dataset.\n\n"
+                "Make sure PySpark/Java are installed.\n\n"
+                "Details: {}: {}".format(type(error).__name__, error),
                 parent=root
             )
+
+        def poll():
+            if state["done"]:
+                finish()
+            else:
+                root.after(150, poll)
+
+        threading.Thread(target=worker, daemon=True).start()
+        root.after(150, poll)
 
     # -----------------------------------------------------------------
     # Browse for new dataset: run main (full pipeline) in a worker thread
