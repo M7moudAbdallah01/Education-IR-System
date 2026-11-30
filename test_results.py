@@ -541,6 +541,44 @@ def test_gui_logic():
                gui_runner.output_matches_dataset(DATASET_DIR, OUTPUT_DIR),
                "output/ does not match Dataset/")
 
+        check_number("GUI loaded doc_texts count", len(data.get("doc_texts", {})), 10)
+        d5_snip, d5_spans = gui_queries.build_context_snippet(
+            data["doc_texts"].get("d5", ""),
+            [(1, 2, "match1"), (8, 9, "match1")],
+        )
+        check_list(
+            "GUI snippet d5 multi-match spans",
+            [(d5_snip[s:e], tag) for s, e, tag in d5_spans],
+            [("online learning", "match1"), ("online learning", "match1")],
+        )
+        long_text = " ".join(f"w{i}" for i in range(1, 36))
+        long_snip, long_spans = gui_queries.build_context_snippet(
+            long_text, [(2, 3, "match1"), (30, 31, "match2")]
+        )
+        report(
+            "GUI snippet long doc uses ' ... || ... ' separator",
+            " ... || ... " in long_snip and [(long_snip[s:e], tag) for s, e, tag in long_spans] == [
+                ("w2 w3", "match1"), ("w30 w31", "match2")
+            ],
+            f"got {long_snip!r}",
+        )
+
+    import tests_page as gui_tests_page
+    sample_stdout = (
+        "--- Positional Index ---\n"
+        "PASS  sample check\n"
+        "FAIL  sample fail   expected 1, got 2\n"
+    )
+    parsed_sample = gui_tests_page.parse_test_output(sample_stdout)
+    check_list(
+        "GUI tests_page parses grouped PASS/FAIL output",
+        parsed_sample,
+        [
+            ("Positional Index", "PASS", "sample check", ""),
+            ("Positional Index", "FAIL", "sample fail", "expected 1, got 2"),
+        ],
+    )
+
 
 # ---------------------------------------------------------
 # Test 7: Multi-Dataset Pipeline Support (Custom Dataset)
@@ -614,6 +652,14 @@ def test_custom_dataset_pipeline():
         report("Healthcare GUI top ranked doc is d1",
                len(ranking) == 3 and ranking[0][0] == "d1" and qlen > 0,
                f"got ranking={ranking}, qlen={qlen}")
+
+        import tests_page as gui_tests_page
+        hc_data["is_default"] = False
+        hc_test_rows = gui_tests_page.run_custom_dataset_tests(hc_data)
+        hc_failed = [r for r in hc_test_rows if r[1] == "FAIL"]
+        report("Healthcare GUI custom dataset tests all pass",
+               len(hc_test_rows) >= 20 and len(hc_failed) == 0,
+               f"failed={hc_failed}")
 
 
 def main():

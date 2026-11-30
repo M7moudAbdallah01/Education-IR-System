@@ -83,6 +83,23 @@ def _read_matrix(path, cast=float):
     return matrix, documents
 
 
+def load_doc_texts(dataset_path=None):
+    """Load raw .txt document contents from the active dataset folder."""
+    folder = dataset_path or os.path.join(PROJECT_ROOT, "Dataset")
+    texts = {}
+    if not os.path.isdir(folder):
+        return texts
+
+    for name in sorted(os.listdir(folder), key=doc_order):
+        if name.lower().endswith(".txt"):
+            path = os.path.join(folder, name)
+            if os.path.isfile(path):
+                doc_id = os.path.splitext(name)[0]
+                with open(path, encoding="utf-8", errors="replace") as file:
+                    texts[doc_id] = file.read().strip()
+    return texts
+
+
 def load_data(output_dir=None, dataset_path=None):
     """
     Load all generated files for one dataset.
@@ -194,6 +211,7 @@ def load_data(output_dir=None, dataset_path=None):
         "tfidf": tfidf,
         "normalized": normalized,
         "lengths": lengths,
+        "doc_texts": load_doc_texts(dataset_path),
         "output_dir": output_dir,
         "dataset_path": dataset_path or "",
     }
@@ -213,6 +231,200 @@ def setup_style(root):
               foreground=[("selected", "#3b2a18")])
 
 
+def _wheel_steps(event):
+    """Convert a Windows <MouseWheel> or Linux <Button-4>/<Button-5> event to scroll units."""
+    if getattr(event, "num", None) == 4:
+        return -1
+    if getattr(event, "num", None) == 5:
+        return 1
+    delta = getattr(event, "delta", 0)
+    if delta == 0:
+        return 0
+    if abs(delta) >= 120:
+        return -int(delta / 120)
+    return -1 if delta > 0 else 1
+
+
+def _find_scroll_canvas(widget):
+    """Walk up the widget hierarchy to find an enclosing scrollable page canvas."""
+    current = widget
+    while isinstance(current, tk.Misc):
+        canvas = getattr(current, "_page_scroll_canvas", None)
+        if canvas is not None:
+            return canvas
+        current = current.master
+    return None
+
+
+def _scroll_canvas(canvas, steps, horizontal=False):
+    if canvas is None or not steps:
+        return
+    lo, hi = canvas.xview() if horizontal else canvas.yview()
+    if hi - lo >= 1.0 - 1e-6:
+        return
+    if horizontal:
+        canvas.xview_scroll(steps, "units")
+    else:
+        canvas.yview_scroll(steps, "units")
+
+
+def bind_inner_scroll(widget):
+    """
+    Route mousewheel events on inner scrollable widgets (Treeview / Text):
+    scroll the inner widget while it has room, otherwise delegate to the
+    enclosing scrollable page canvas without double-scrolling.
+    """
+    def _on_vertical(event):
+        steps = _wheel_steps(event)
+        if not steps:
+            return None
+        lo, hi = widget.yview()
+        has_overflow = (hi - lo) < 1.0 - 1e-6
+        can_move = (lo > 1e-6) if steps < 0 else (hi < 1.0 - 1e-6)
+        if has_overflow and can_move:
+            widget.yview_scroll(steps, "units")
+            return "break"
+        canvas = _find_scroll_canvas(widget)
+        if canvas is not None:
+            _scroll_canvas(canvas, steps, horizontal=False)
+            return "break"
+        return None
+
+    def _on_horizontal(event):
+        steps = _wheel_steps(event)
+        if not steps:
+            return None
+        lo, hi = widget.xview()
+        has_overflow = (hi - lo) < 1.0 - 1e-6
+        can_move = (lo > 1e-6) if steps < 0 else (hi < 1.0 - 1e-6)
+        if has_overflow and can_move:
+            widget.xview_scroll(steps, "units")
+            return "break"
+        canvas = _find_scroll_canvas(widget)
+        if canvas is not None:
+            _scroll_canvas(canvas, steps, horizontal=True)
+            return "break"
+        return None
+
+    widget.bind("<MouseWheel>", _on_vertical)
+    widget.bind("<Button-4>", _on_vertical)
+    widget.bind("<Button-5>", _on_vertical)
+    widget.bind("<Shift-MouseWheel>", _on_horizontal)
+    widget.bind("<Shift-Button-4>", _on_horizontal)
+    widget.bind("<Shift-Button-5>", _on_horizontal)
+
+
+def make_scrollable_page(parent, bg=BG):
+    """
+    Create a scrollable page container (outer, body).
+    Exposes outer.update_scrollregion(), outer.activate_scroll(), outer.deactivate_scroll().
+    """
+    outer = tk.Frame(parent, bg=bg)
+    canvas = tk.Canvas(outer, bg=bg, bd=0, highlightthickness=0)
+    v_scroll = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+    h_scroll = ttk.Scrollbar(outer, orient="horizontal", command=canvas.xview)
+    canvas.configure(yscrollcommand=v_scroll.set, xscrollcommand=h_scroll.set)
+
+    canvas.grid(row=0, column=0, sticky="nsew")
+    v_scroll.grid(row=0, column=1, sticky="ns")
+    h_scroll.grid(row=1, column=0, sticky="ew")
+    outer.rowconfigure(0, weight=1)
+    outer.columnconfigure(0, weight=1)
+
+    body = tk.Frame(canvas, bg=bg)
+    window_id = canvas.create_window((0, 0), window=body, anchor="nw")
+    outer._page_scroll_canvas = canvas
+    body._page_scroll_canvas = canvas
+
+    state = {"active": False, "bound": False}
+
+    def update_scrollregion(_event=None):
+        if not outer.winfo_exists():
+            return
+        canvas.update_idletasks()
+        canvas_w = max(1, canvas.winfo_width())
+        canvas_h = max(1, canvas.winfo_height())
+        req_w = body.winfo_reqwidth()
+        req_h = body.winfo_reqheight()
+        target_w = max(canvas_w, req_w)
+        target_h = max(canvas_h, req_h)
+        canvas.itemconfigure(window_id, width=target_w, height=target_h)
+        canvas.configure(scrollregion=(0, 0, target_w, target_h))
+
+    def _on_wheel(event, horizontal=False):
+        if not state["active"] or not outer.winfo_exists():
+            return
+        widget = getattr(event, "widget", None)
+        if isinstance(widget, tk.Misc) and _find_scroll_canvas(widget) is not canvas:
+            return
+        _scroll_canvas(canvas, _wheel_steps(event), horizontal=horizontal)
+
+    def _bind_wheel(_event=None):
+        if not state["active"] or state["bound"] or not outer.winfo_exists():
+            return
+        top = outer.winfo_toplevel()
+        top.bind_all("<MouseWheel>", lambda e: _on_wheel(e, horizontal=False))
+        top.bind_all("<Shift-MouseWheel>", lambda e: _on_wheel(e, horizontal=True))
+        top.bind_all("<Button-4>", lambda e: _on_wheel(e, horizontal=False))
+        top.bind_all("<Button-5>", lambda e: _on_wheel(e, horizontal=False))
+        top.bind_all("<Shift-Button-4>", lambda e: _on_wheel(e, horizontal=True))
+        top.bind_all("<Shift-Button-5>", lambda e: _on_wheel(e, horizontal=True))
+        state["bound"] = True
+
+    def _unbind_wheel(_event=None):
+        if not state["bound"]:
+            return
+        if outer.winfo_exists():
+            top = outer.winfo_toplevel()
+            for seq in (
+                "<MouseWheel>", "<Shift-MouseWheel>",
+                "<Button-4>", "<Button-5>",
+                "<Shift-Button-4>", "<Shift-Button-5>",
+            ):
+                top.unbind_all(seq)
+        state["bound"] = False
+
+    def activate_scroll():
+        state["active"] = True
+        outer.after_idle(update_scrollregion)
+        # Bind immediately if pointer is already inside this page
+        if outer.winfo_exists():
+            try:
+                px, py = outer.winfo_pointerxy()
+                hovered = outer.winfo_containing(px, py)
+                if hovered is not None and _find_scroll_canvas(hovered) is canvas:
+                    _bind_wheel()
+            except tk.TclError:
+                pass
+
+    def deactivate_scroll():
+        state["active"] = False
+        _unbind_wheel()
+
+    body.bind("<Configure>", update_scrollregion)
+    canvas.bind("<Configure>", update_scrollregion)
+    outer.bind("<Enter>", _bind_wheel)
+    outer.bind("<Leave>", lambda _e: outer.after_idle(_check_pointer_leave))
+    outer.bind("<Destroy>", lambda _e: deactivate_scroll())
+
+    def _check_pointer_leave():
+        if not state["bound"] or not outer.winfo_exists():
+            return
+        try:
+            px, py = outer.winfo_pointerxy()
+            hovered = outer.winfo_containing(px, py)
+        except tk.TclError:
+            hovered = None
+        if hovered is None or _find_scroll_canvas(hovered) is not canvas:
+            _unbind_wheel()
+
+    outer.update_scrollregion = update_scrollregion
+    outer.activate_scroll = activate_scroll
+    outer.deactivate_scroll = deactivate_scroll
+    body.update_scrollregion = update_scrollregion
+    return outer, body
+
+
 def make_table(parent, columns, widths, height=10):
     frame = tk.Frame(parent, bg="white", highlightbackground=BORDER, highlightthickness=1)
     tree = ttk.Treeview(frame, columns=columns, show="headings", height=height)
@@ -222,13 +434,15 @@ def make_table(parent, columns, widths, height=10):
 
     for index, column in enumerate(columns):
         width = widths[index] if index < len(widths) else 120
+        min_col = max(110, int(width * 0.75)) if index == 0 else max(75, int(width * 0.8))
         tree.heading(column, text=column)
-        # Let columns expand with the table so no unused white area remains
-        # on the right when the table is wider than the requested column widths.
-        tree.column(column, width=width, minwidth=45,
+        # Expand columns when wider than requested, while keeping minwidth large
+        # enough for horizontal scrollbars to engage instead of crushing text.
+        tree.column(column, width=width, minwidth=min_col,
                     anchor="w" if index == 0 else "center", stretch=True)
 
     tree.tag_configure("odd", background="#FBF5EC")
+    bind_inner_scroll(tree)
     tree.grid(row=0, column=0, sticky="nsew")
     y_scroll.grid(row=0, column=1, sticky="ns")
     x_scroll.grid(row=1, column=0, sticky="ew")
@@ -241,6 +455,11 @@ def fill(tree, rows):
     tree.delete(*tree.get_children())
     for index, row in enumerate(rows):
         tree.insert("", "end", values=row, tags=("odd",) if index % 2 else ())
+    canvas = _find_scroll_canvas(tree)
+    if canvas is not None and canvas.master is not None:
+        updater = getattr(canvas.master, "update_scrollregion", None)
+        if updater:
+            tree.after_idle(updater)
 
 
 def title(parent, text, subtitle):

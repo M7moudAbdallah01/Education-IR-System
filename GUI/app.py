@@ -118,8 +118,16 @@ def main():
 
     pages = {}
     buttons = {}
+    active_page = {"widget": None}
+
+    def _deactivate_current():
+        prev = active_page["widget"]
+        if prev is not None and hasattr(prev, "deactivate_scroll"):
+            prev.deactivate_scroll()
+        active_page["widget"] = None
 
     def show_start():
+        _deactivate_current()
         workspace.pack_forget()
         start_holder.pack(fill="both", expand=True)
 
@@ -129,7 +137,12 @@ def main():
 
     def show(name):
         """Display the selected page and update the sidebar."""
-        pages[name].tkraise()
+        _deactivate_current()
+        target = pages[name]
+        target.tkraise()
+        active_page["widget"] = target
+        if hasattr(target, "activate_scroll"):
+            target.activate_scroll()
         for page_name, button in buttons.items():
             button.normal_color = BTN_ACTIVE if page_name == name else BTN
             button.config(bg=button.normal_color)
@@ -137,6 +150,7 @@ def main():
     def rebuild_pages(new_data):
         """Recreate every page so all of them use only the newly loaded dataset."""
         nonlocal pages
+        _deactivate_current()
 
         # Destroy every widget in the content area, including any page/table
         # widget that may not be referenced by the current pages dictionary.
@@ -150,11 +164,6 @@ def main():
 
         for page in pages.values():
             page.grid(row=0, column=0, sticky="nsew")
-
-        # The Tests button is shown for the Default Dataset only.
-        buttons["Tests"].pack_forget()
-        if new_data.get("is_default", not new_data.get("dataset_path")):
-            buttons["Tests"].pack(fill="x", padx=24, pady=5)
 
         show("Home")
 
