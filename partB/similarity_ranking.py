@@ -3,8 +3,8 @@ import csv
 import json
 import math
 import os
-
-
+import re
+def doc_sort_key(doc): return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", str(doc))]
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_DIR = os.path.join(PROJECT_ROOT, "output")
 INDEX_PATH = os.path.join(OUTPUT_DIR, "positional_index.json")
@@ -66,7 +66,7 @@ def load_normalized_csv(path=NORMALIZED_PATH):
     normalized = {}
     with open(path, "r", encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
-            normalized[row["term"]] = {d: float(row[d]) for d in DOCUMENTS}
+            normalized[row["term"]] = {d: float(row[d]) for d in row if d != "term"}
     return normalized
 
 
@@ -93,13 +93,13 @@ def phrase_docs(index, phrase):
             if all((start + i) in postings[i][doc] for i in range(1, len(tokens))):
                 matched.append(doc)
                 break
-    return sorted(matched, key=lambda d: int(d[1:]))
+    return sorted(matched, key=doc_sort_key)
 
 
 def get_matching_docs(index):
     d1 = set(phrase_docs(index, PHRASE_1))
     d2 = set(phrase_docs(index, PHRASE_2))
-    key = lambda d: int(d[1:])
+    key = doc_sort_key
     return {
         "Phrase: online learning": sorted(d1, key=key),
         "Phrase: student assessment": sorted(d2, key=key),
@@ -142,7 +142,7 @@ def similarity(query_rows, normalized, doc):
 
 def rank_documents(query_rows, normalized, docs):
     scores = [(doc, similarity(query_rows, normalized, doc)) for doc in docs]
-    return sorted(scores, key=lambda x: (-x[1], int(x[0][1:])))
+    return sorted(scores, key=lambda x: (-x[1], doc_sort_key(x[0])))
 
 
 # ---------------------------------------------------------------- printing
@@ -183,11 +183,11 @@ def check_against_answer_key(all_rankings):
                     else "Some results do NOT match - check the inputs."))
     return all_ok
 
-def save_results(all_vectors, all_rankings):
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    
+def save_results(all_vectors, all_rankings, output_dir=OUTPUT_DIR):
+    out_dir = output_dir
+    os.makedirs(out_dir, exist_ok=True)
     # Save query vectors
-    with open(os.path.join(OUTPUT_DIR, "query_vectors.csv"), "w",
+    with open(os.path.join(out_dir, "query_vectors.csv"), "w",
               newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow([
@@ -207,7 +207,7 @@ def save_results(all_vectors, all_rankings):
                 ])
 
     # Save similarity scores
-    with open(os.path.join(OUTPUT_DIR, "similarity_scores.csv"), "w",
+    with open(os.path.join(out_dir, "similarity_scores.csv"), "w",
               newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(["query", "document", "similarity"])
@@ -217,7 +217,7 @@ def save_results(all_vectors, all_rankings):
                 w.writerow([name, doc, round(score, 4)])
 
     # Save rankings
-    with open(os.path.join(OUTPUT_DIR, "rankings.csv"), "w",
+    with open(os.path.join(out_dir, "rankings.csv"), "w",
               newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f)
         w.writerow(["query", "rank", "document", "similarity"])
@@ -227,12 +227,12 @@ def save_results(all_vectors, all_rankings):
                 w.writerow([name, i, doc, round(score, 4)])
 
 # ---------------------------------------------------------------- main
-def run_all(verbose=True, save=False, use_csv=False):
+def run_all(verbose=True, save=False, use_csv=False, output_dir=OUTPUT_DIR):
     """Load data, build the 4 query vectors, score and rank, check, save."""
-    index = load_index()
+    index = load_index(os.path.join(output_dir, "positional_index.json"))
     if use_csv:                       
-        idf = load_idf_csv()
-        normalized = load_normalized_csv()
+        idf = load_idf_csv(os.path.join(output_dir, "df_idf.csv"))
+        normalized = load_normalized_csv(os.path.join(output_dir, "normalized_tfidf.csv"))
     else:                            
         idf = compute_idf(index)
         normalized = compute_normalized(index, idf)
@@ -249,12 +249,12 @@ def run_all(verbose=True, save=False, use_csv=False):
             print_query_vector(name, rows, length)
             print_ranking(name, docs, ranking)
 
-    if verbose:
+    if verbose and os.path.abspath(output_dir) == os.path.abspath(OUTPUT_DIR):
         check_against_answer_key(all_rankings)
     if save:
-        save_results(all_vectors, all_rankings)
+        save_results(all_vectors, all_rankings, output_dir)
         if verbose:
-            print("\nCSV files saved in: " + OUTPUT_DIR)
+            print("\nCSV files saved in: " + output_dir)
     return all_rankings
 
 if __name__ == "__main__":

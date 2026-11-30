@@ -159,7 +159,7 @@ def _positions_text(found):
     )
 
 
-def _result_tables(parent, boolean=False):
+def _result_tables(parent, boolean=False, is_default=True):
     area = tk.Frame(parent, bg=BG)
     area.pack(fill="both", expand=True, padx=20, pady=(6, 14))
 
@@ -168,7 +168,8 @@ def _result_tables(parent, boolean=False):
     area.rowconfigure(1, weight=1)
 
     match_columns = (
-        ("Document", f'"{PHRASE_1}"', f'"{PHRASE_2}"')
+        (("Document", f'"{PHRASE_1}"', f'"{PHRASE_2}"') if is_default
+         else ("Document", "First phrase", "Second phrase"))
         if boolean else ("Document", "Positions / ranges")
     )
     match_widths = (100, 150, 150) if boolean else (110, 230)
@@ -242,20 +243,25 @@ def _fill_results(data, trees, query_text, mode, summary):
 
 def phrase_page(parent, data):
     page = tk.Frame(parent, bg=BG)
+    # The assigned phrases belong to the Default Dataset only.
+    is_default = data.get("is_default", not data.get("dataset_path"))
     title(
         page,
         "Phrase Search",
-        "Choose one of the assigned phrases or enter your own phrase to search."
+        ("Choose one of the assigned phrases or enter your own phrase to search."
+         if is_default else "Enter a phrase to search in the selected dataset.")
     )
 
     summary = tk.Label(
-        page, text="Choose a phrase or enter a custom phrase.",
+        page, text=("Choose a phrase or enter a custom phrase." if is_default
+                    else "Type a phrase and press Search."),
         bg=BG, fg=DARK, font=(FONT, 10, "bold"), anchor="w"
     )
     summary.pack(fill="x", padx=24, pady=(2, 8))
 
     preset_row = tk.Frame(page, bg=BG)
-    preset_row.pack(fill="x", padx=24, pady=(0, 8))
+    if is_default:
+        preset_row.pack(fill="x", padx=24, pady=(0, 8))
     tk.Label(
         preset_row, text="Assigned phrases:",
         bg=BG, fg=DARK, font=(FONT, 10, "bold")
@@ -295,26 +301,33 @@ def phrase_page(parent, data):
     entry.bind("<Return>", lambda _event: run(custom_phrase.get()))
 
     trees = _result_tables(page, boolean=False)
-    run(PHRASE_1)
+    if is_default:
+        run(PHRASE_1)
     return page
 
 
 def boolean_page(parent, data):
     page = tk.Frame(parent, bg=BG)
+    # The assigned queries belong to the Default Dataset only.
+    is_default = data.get("is_default", not data.get("dataset_path"))
     title(
         page,
         "Boolean Queries",
-        "Run the assigned Boolean queries or enter two custom phrases and choose AND / AND NOT."
+        ("Run the assigned Boolean queries or enter two custom phrases and choose AND / AND NOT."
+         if is_default else
+         "Enter two phrases and choose AND / AND NOT to search the selected dataset.")
     )
 
     summary = tk.Label(
-        page, text="Choose an assigned query or create your own.",
+        page, text=("Choose an assigned query or create your own." if is_default
+                    else "Type two phrases, choose an operator and press Run Custom Query."),
         bg=BG, fg=DARK, font=(FONT, 10, "bold"), anchor="w"
     )
     summary.pack(fill="x", padx=24, pady=(2, 8))
 
     preset_row = tk.Frame(page, bg=BG)
-    preset_row.pack(fill="x", padx=24, pady=(0, 8))
+    if is_default:
+        preset_row.pack(fill="x", padx=24, pady=(0, 8))
     tk.Label(
         preset_row, text="Assigned queries:",
         bg=BG, fg=DARK, font=(FONT, 10, "bold")
@@ -349,7 +362,7 @@ def boolean_page(parent, data):
         bg=BG, fg=DARK, font=(FONT, 10, "bold")
     ).grid(row=0, column=0, sticky="w", padx=(0, 6), pady=3)
 
-    first_value = tk.StringVar(value=PHRASE_1)
+    first_value = tk.StringVar(value=PHRASE_1 if is_default else "")
     first_entry = tk.Entry(custom_box, textvariable=first_value, font=(FONT, 10), width=25)
     first_entry.grid(row=0, column=1, sticky="w", padx=(0, 12), pady=3)
 
@@ -373,7 +386,7 @@ def boolean_page(parent, data):
         bg=BG, fg=DARK, font=(FONT, 10, "bold")
     ).grid(row=0, column=4, sticky="w", padx=(0, 6), pady=3)
 
-    second_value = tk.StringVar(value=PHRASE_2)
+    second_value = tk.StringVar(value=PHRASE_2 if is_default else "")
     second_entry = tk.Entry(custom_box, textvariable=second_value, font=(FONT, 10), width=25)
     second_entry.grid(row=0, column=5, sticky="w", padx=(0, 8), pady=3)
 
@@ -391,6 +404,7 @@ def boolean_page(parent, data):
         lambda _event: run(first_value.get(), operator_value.get(), second_value.get())
     )
 
-    trees = _result_tables(page, boolean=True)
-    run(PHRASE_1, "AND", PHRASE_2)
+    trees = _result_tables(page, boolean=True, is_default=is_default)
+    if is_default:
+        run(PHRASE_1, "AND", PHRASE_2)
     return page

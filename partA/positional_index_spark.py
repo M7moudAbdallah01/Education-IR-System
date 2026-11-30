@@ -12,7 +12,7 @@ OUTPUT_FILE = os.path.join(PROJECT_ROOT, "output", "positional_index.json")
 
 def doc_number(doc_id):
 
-    return int(re.sub(r"\D", "", doc_id))
+    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", doc_id)]
 
 
 def tokenize(record):
@@ -66,13 +66,13 @@ def save_index(index_items, output_path):
         json.dump(index_dict, out, indent=2)
 
 
-def main():
-    file_paths = sorted(glob.glob(os.path.join(DATA_DIR, "d*.txt")),
-                        key=lambda p: doc_number(os.path.basename(p)))
+def main(dataset_dir=None, output_dir=None):
+    file_paths = sorted(glob.glob(os.path.join(dataset_dir or DATA_DIR, "*.txt")),
+                        key=lambda p: doc_number(os.path.splitext(os.path.basename(p))[0]))
     if not file_paths:
-        sys.exit("No document files (d*.txt) were found in: " + DATA_DIR)
+        sys.exit("No document files (.txt) were found in: " + (dataset_dir or DATA_DIR))
     file_paths = [os.path.abspath(p) for p in file_paths]
-
+    output_file = os.path.join(output_dir, "positional_index.json") if output_dir else OUTPUT_FILE
     spark = (SparkSession.builder
              .appName("PositionalIndex")
              .master("local[*]")
@@ -87,8 +87,8 @@ def main():
     print("Documents processed : {}".format(documents.count()))
     print("Distinct terms      : {}".format(len(index_items)))
 
-    save_index(index_items, OUTPUT_FILE)
-    print("Positional index saved to: {}".format(OUTPUT_FILE))
+    save_index(index_items, output_file)
+    print("Positional index saved to: {}".format(output_file))
 
     spark.stop()
 

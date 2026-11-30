@@ -7,7 +7,7 @@ import re
 
 # Formulas (log base 10, N = 10):
 
-#   weighted TF  = 1 + log10(TF) for nonzero TF            
+#   weighted TF  = 1 + log10(TF)             
 #   IDF          = log10(N / DF)
 
 #   TF-IDF       = weighted TF x IDF = 1 + log10(TF) x log10(N / DF) 

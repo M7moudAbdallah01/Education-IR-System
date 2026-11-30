@@ -150,6 +150,11 @@ def main():
         for page in pages.values():
             page.grid(row=0, column=0, sticky="nsew")
 
+        # The Tests button is shown for the Default Dataset only.
+        buttons["Tests"].pack_forget()
+        if new_data.get("is_default", not new_data.get("dataset_path")):
+            buttons["Tests"].pack(fill="x", padx=24, pady=5)
+
         show("Home")
 
     def open_dataset(output_dir, dataset_path, is_default):
