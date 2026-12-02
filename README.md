@@ -3,431 +3,391 @@
 > **Course:** IS 313 – Information Storage and Retrieval  
 > **Assigned Domain:** Education (`d1.txt` – `d10.txt`)  
 > **Term:** Fall 2026  
-> **Architecture:** Vector Space Model (VSM) with Positional Inverted Index, Sublinear TF-IDF, $L_2$ Normalization, Boolean Operations, Cosine Similarity Ranking, Tkinter Desktop GUI, and Apache Spark.
+> **Stack:** PySpark · Positional Inverted Index · Sublinear TF-IDF · L2 Normalization · Phrase & Boolean Retrieval · Cosine Similarity Ranking · Tkinter Desktop GUI
+
+A complete classical **Vector Space Model** search engine. The positional index is built with **PySpark (RDD API)**, the whole pipeline can be run from the **command line or from a desktop GUI**, and it works on **any folder of `.txt` documents**, not only the assigned Education dataset.
 
 ---
 
 ## Table of Contents
-1. [Project Overview](#project-overview)
-2. [Team Members and Roles](#team-members-and-roles)
-3. [System Architecture and Pipeline](#system-architecture-and-pipeline)
-4. [Assigned Dataset](#assigned-dataset)
-5. [Mathematical Foundations and Formulations](#mathematical-foundations-and-formulations)
-   - [Part A: Positional Inverted Index](#part-a-positional-inverted-index)
-   - [Part B: TF, Weighted TF, DF, and IDF](#part-b-tf-weighted-tf-df-and-idf)
-   - [Part B: TF-IDF Matrix and Vector Normalization](#part-b-tf-idf-matrix-and-vector-normalization)
-   - [Part B: Positional Phrase Matching and Boolean Logic](#part-b-positional-phrase-matching-and-boolean-logic)
-   - [Part B: Query Vector, Cosine Similarity, and Ranking](#part-b-query-vector-cosine-similarity-and-ranking)
-6. [Benchmark Queries and Ground Truth Results](#benchmark-queries-and-ground-truth-results)
-7. [Part C: Theoretical Concept Explanations](#part-c-theoretical-concept-explanations)
-8. [Project File Structure](#project-file-structure)
-9. [Installation and Dependencies](#installation-and-dependencies)
-10. [Execution Guide](#execution-guide)
-    - [Running the Complete Pipeline](#1-running-the-complete-pipeline)
-    - [Running the Verification Test Suite](#2-running-the-verification-test-suite)
-    - [Launching the Desktop GUI](#3-launching-the-desktop-gui)
-    - [Running Ad-Hoc / Custom Search Queries](#4-running-ad-hoc--custom-search-queries)
-    - [Running Individual Modules](#5-running-individual-modules)
-11. [Verification and Testing Summary](#verification-and-testing-summary)
+1. [Highlights](#highlights)
+2. [Team](#team)
+3. [System Architecture](#system-architecture)
+4. [Datasets](#datasets)
+5. [Mathematical Foundations](#mathematical-foundations)
+6. [Graphical User Interface](#graphical-user-interface)
+7. [Working with Any Dataset](#working-with-any-dataset)
+8. [Benchmark Queries and Results](#benchmark-queries-and-results)
+9. [Theoretical Concepts (Part C)](#theoretical-concepts-part-c)
+10. [Project Structure](#project-structure)
+11. [Installation](#installation)
+12. [Usage](#usage)
+13. [Testing](#testing)
+14. [Acknowledgments](#acknowledgments)
 
 ---
 
-## Project Overview
+## Highlights
 
-The **Education Information Storage and Retrieval (IR) System** is a complete, modular, classical Vector Space Model search engine developed for an educational document corpus. 
-
-The project demonstrates:
-- **Big Data Indexing:** Distributed map-reduce tokenization and positional posting generation using **Apache Spark (PySpark RDDs)** with a robust local fallback engine.
-- **Term Weighting:** Raw frequency collection, log-dampened term weighting ($1 + \log_{10}\text{TF}$), and corpus-wide inverse document frequency ($\log_{10}(N / \text{DF})$).
-- **Vector Normalization:** Document representation as points in a $|V|$-dimensional Euclidean space with $L_2$ vector normalization ($\| \vec{d} \| = \sqrt{\sum w_{t,d}^2}$) to prevent document length bias.
-- **Positional Phrase Matching:** Proximity algorithms that verify exact word sequence adjacency ($p, p+1, p+2, \dots$) and report token span intervals.
-- **Boolean Operations:** Exact set intersection (`AND`) and set difference (`AND NOT`) over retrieved phrase candidate sets.
-- **Cosine Similarity & Ranking:** Inner-product calculation between normalized query vectors and document vectors with descending score ordering.
-- **GUI Application:** Interactive desktop interface built with Python Tkinter for inspecting matrix tables, searching terms, and viewing similarity scores.
-- **Quality Assurance:** Automated test suite with **121 unit tests** asserting equality against official course answer keys.
+| Capability | What the system does |
+|---|---|
+| **PySpark application** | Part A reads the documents with `wholeTextFiles`, tokenizes with `flatMap`, and builds the index with `groupByKey` / `mapValues` / `sortByKey` on a local Spark session (`local[*]`). |
+| **Dataset import** | Reads every `.txt` file in a chosen folder (command-line argument or GUI folder picker). Document IDs come from the file names. |
+| **Positional index** | For every term: the documents containing it and all 1-based token positions in each document. Saved as `positional_index.json` and displayed in the console and GUI. |
+| **Query processing** | Single-term search, exact **phrase** queries, and Boolean **AND** / **AND NOT** between two phrases. |
+| **TF, DF, IDF** | Raw TF, weighted TF (`1 + log10 TF`), DF and IDF (`log10(N / DF)`) tables. |
+| **TF-IDF & normalization** | TF-IDF matrix, document vector lengths, and the length-normalized TF-IDF matrix. |
+| **Similarity & ranking** | Query vector, cosine similarity per matching document, ranked from highest to lowest. |
+| **Results presentation** | Every table is shown in the GUI and exported to CSV/JSON in the `output/` folder. Matching documents show highlighted text snippets. |
+| **GUI** | Start screen, dataset picker, one page per stage of the pipeline, query pages, and a built-in test runner. |
+| **Dataset flexibility** | Nothing is hard-coded to the Education documents: a new folder with a different number of files, file names, and domain is processed end to end. |
 
 ---
 
-## Team Members and Roles
+## Team
 
-The project is structured according to the six team member responsibilities:
-
-| Member | Project Phase | Primary Script | Core Responsibilities |
+| Member | Phase | Main file(s) | Responsibility |
 |---|---|---|---|
-| **Member 1** | **Part A:** Spark Positional Index | `partA/positional_index_spark.py` | Tokenization, distributed PySpark RDD pipeline, building term $\to$ doc $\to$ 1-based token position postings, JSON serialization. |
-| **Member 2** | **Part B:** TF, DF & IDF | `partB/tf_df_idf.py` | Calculating Raw Term Frequency ($\text{TF}$), Log-Weighted Term Frequency ($w_{\text{tf}}$), Document Frequency ($\text{DF}$), and Inverse Document Frequency ($\text{IDF}$); CSV exports. |
-| **Member 3** | **Part B:** TF-IDF & Normalization | `partB/tfidf_normalization.py` | Constructing the $\text{TF-IDF}$ matrix, computing Document Euclidean lengths ($\| \vec{d} \|$), and length-normalizing weights ($\text{TF-IDF} / \| \vec{d} \|$); CSV exports. |
-| **Member 4** | **Part B:** Phrase & Boolean Retrieval | `partB/phrase_boolean.py` | Positional phrase verification ($p, p+1, \dots$), start/end span detection, and Boolean set logic (`AND` intersection, `AND NOT` set difference). |
-| **Member 5** | **Part B:** Similarity & Document Ranking | `partB/similarity_ranking.py` | Building normalized query vectors, calculating Cosine Similarity scores, generating descending document rankings; CSV exports. |
-| **Member 6** | **Part C:** Integration, Testing & GUI | `main.py`, `test_results.py`, | Master pipeline orchestration, 121-assertion verification test suite, interactive Tkinter desktop GUI, ad-hoc search engine. |
+| Member 1 | Part A – Spark positional index | `partA/positional_index_spark.py` | PySpark RDD pipeline, tokenization, term → doc → positions, JSON export |
+| Member 2 | Part B – TF, DF & IDF | `partB/tf_df_idf.py` | Raw TF, weighted TF, DF, IDF and their CSV exports |
+| Member 3 | Part B – TF-IDF & normalization | `partB/tfidf_normalization.py` | TF-IDF matrix, vector lengths, normalized matrix |
+| Member 4 | Part B – Phrase & Boolean retrieval | `partB/phrase_boolean.py` | Positional phrase matching, spans, `AND` / `AND NOT` |
+| Member 5 | Part B – Similarity & ranking | `partB/similarity_ranking.py` | Query vectors, cosine similarity, rankings |
+| Member 6 | Integration, testing & GUI | `main.py`, `test_results.py`, `GUI/` | Master pipeline, verification suite, desktop GUI |
+
+*(Team member names are listed in the [Acknowledgments](#acknowledgments) section.)*
 
 ---
 
-## System Architecture and Pipeline
-
-The end-to-end data processing and search pipeline operates in six sequential stages:
+## System Architecture
 
 ```mermaid
 flowchart TD
-    A["Raw Dataset\n(d1.txt - d10.txt)"] --> B["Part A: Spark / Local Builder\n(positional_index_spark.py)"]
-    B --> C["Positional Index\n(positional_index.json)"]
-    
-    C --> D["Part B: TF, DF, IDF\n(tf_df_idf.py)"]
-    D --> E["Raw TF, Weighted TF, DF & IDF\n(raw_tf.csv, weighted_tf.csv, df_idf.csv)"]
-    
-    E --> F["Part B: TF-IDF & Normalization\n(tfidf_normalization.py)"]
-    F --> G["TF-IDF, Vector Lengths, Normalized TF-IDF\n(tf-idf.csv, doc_lengths.csv, normalized_tfidf.csv)"]
-    
-    C --> H["Part B: Phrase & Boolean Logic\n(phrase_boolean.py)"]
-    H --> I["Matching Docs & Position Spans\n(phrase_1, phrase_2, AND, AND NOT)"]
-    
-    G --> J["Part B: Cosine Similarity & Ranking\n(similarity_ranking.py)"]
-    I --> J
-    J --> K["Query Vectors, Similarities, Rankings\n(query_vectors.csv, similarity_scores.csv, rankings.csv)"]
-    
-    K --> L["Member 6: Master Pipeline & Test Suite\n(main.py / test_results.py)"]
-    G --> M["Interactive Desktop GUI\n(GUI/app.py)"]
-    K --> M
+    A["Dataset folder<br/>(any set of .txt files)"] --> B["Part A: PySpark<br/>positional_index_spark.py"]
+    B --> C["positional_index.json"]
+
+    C --> D["tf_df_idf.py<br/>Raw TF · Weighted TF · DF · IDF"]
+    D --> E["raw_tf.csv · weighted_tf.csv · df_idf.csv"]
+
+    E --> F["tfidf_normalization.py<br/>TF-IDF · lengths · normalization"]
+    F --> G["tf-idf.csv · doc_lengths.csv · normalized_tfidf.csv"]
+
+    C --> H["phrase_boolean.py<br/>phrase · AND · AND NOT"]
+    G --> I["similarity_ranking.py<br/>query vectors · cosine · ranking"]
+    H --> I
+    I --> J["query_vectors.csv · similarity_scores.csv · rankings.csv"]
+
+    G --> K["Desktop GUI<br/>GUI/app.py"]
+    J --> K
+    C --> K
 ```
 
+`main.py` runs all stages in order. The GUI calls the same pipeline when you pick a dataset, so the command line and the GUI always produce the same results.
+
 ---
 
-## Assigned Dataset
+## Datasets
 
-The assigned corpus comprises **10 educational text documents** located in `Dataset/`:
+The assigned **Education** corpus (`Dataset/`) has 10 short documents:
 
-| Document ID | Content | Token Count |
+| Doc | Content | Tokens |
 |---|---|:---:|
-| `d1.txt` | `online learning` | 2 |
-| `d2.txt` | `online learning supports student engagement` | 5 |
-| `d3.txt` | `student assessment methods improve learning` | 5 |
-| `d4.txt` | `classroom teaching supports student engagement and learning outcomes` | 8 |
-| `d5.txt` | `online learning student assessment online courses support online learning` | 9 |
-| `d6.txt` | `classroom teaching methods support teacher training` | 6 |
-| `d7.txt` | `academic performance reflects student progress and learning outcomes` | 8 |
-| `d8.txt` | `student assessment student assessment methods improve research and data analysis` | 10 |
-| `d9.txt` | `online learning platforms support student learning outcomes digital education systems` | 10 |
-| `d10.txt` | `academic performance analysis measures student engagement classroom learning assessment outcomes` | 10 |
+| `d1` | `online learning` | 2 |
+| `d2` | `online learning supports student engagement` | 5 |
+| `d3` | `student assessment methods improve learning` | 5 |
+| `d4` | `classroom teaching supports student engagement and learning outcomes` | 8 |
+| `d5` | `online learning student assessment online courses support online learning` | 9 |
+| `d6` | `classroom teaching methods support teacher training` | 6 |
+| `d7` | `academic performance reflects student progress and learning outcomes` | 8 |
+| `d8` | `student assessment student assessment methods improve research and data analysis` | 10 |
+| `d9` | `online learning platforms support student learning outcomes digital education systems` | 10 |
+| `d10` | `academic performance analysis measures student engagement classroom learning assessment outcomes` | 10 |
 
-**Corpus Statistics:**
-- Total Documents ($N$): **10**
-- Vocabulary Size ($|V|$): **28 distinct terms**
-- Document Length Range: **2 to 10 tokens**
+**Statistics:** N = 10 documents · \|V\| = 28 distinct terms · 2–10 tokens per document.
 
----
-
-## Mathematical Foundations and Formulations
-
-### Part A: Positional Inverted Index
-For each distinct term $t \in V$, the positional inverted index maps the term to a posting list of documents, where each document entry contains the 1-based token positions of $t$:
-
-$$\text{Index}(t) = \{ d_i: [p_1, p_2, \dots, p_k] \}$$
-
-Where $p_j$ represents the index position ($1 \le p_j \le |d_i|$) in document $d_i$.
-
-### Part B: TF, Weighted TF, DF, and IDF
-
-1. **Raw Term Frequency ($\text{TF}$):**
-   $$\text{TF}(t, d) = \text{number of occurrences of term } t \text{ in document } d$$
-
-2. **Weighted Term Frequency ($w_{\text{tf}}$):**
-   Sublinear logarithmic dampening prevents documents with repeated terms from disproportionately dominating retrieval scores:
-   $$w_{\text{tf}}(t, d) = \begin{cases} 1 + \log_{10}(\text{TF}(t, d)) & \text{if } \text{TF}(t, d) > 0 \\ 0 & \text{if } \text{TF}(t, d) = 0 \end{cases}$$
-
-3. **Document Frequency ($\text{DF}$):**
-   $$\text{DF}(t) = \sum_{d \in D} \mathbb{I}(\text{TF}(t, d) > 0)$$
-
-4. **Inverse Document Frequency ($\text{IDF}$):**
-   Calculated with base-10 logarithm and corpus size $N = 10$:
-   $$\text{IDF}(t) = \log_{10}\left(\frac{N}{\text{DF}(t)}\right) = \log_{10}(10) - \log_{10}(\text{DF}(t)) = 1 - \log_{10}(\text{DF}(t))$$
-
-### Part B: TF-IDF Matrix and Vector Normalization
-
-1. **TF-IDF Weighting:**
-   $$\text{TF-IDF}(t, d) = w_{\text{tf}}(t, d) \times \text{IDF}(t)$$
-
-2. **Document Vector Euclidean Length ($L_2$ Norm):**
-   $$\| \vec{d} \| = \sqrt{\sum_{t \in V} \left(\text{TF-IDF}(t, d)\right)^2}$$
-
-3. **Normalized TF-IDF Matrix:**
-   $$\hat{d}_{t} = \frac{\text{TF-IDF}(t, d)}{\| \vec{d} \|}$$
-   Every document vector has unit length: $\| \vec{\hat{d}} \| = \sqrt{\sum_{t} \hat{d}_t^2} = 1.0$.
-
-### Part B: Positional Phrase Matching and Boolean Logic
-
-1. **Phrase Matching:**
-   A phrase $Q = \langle t_1, t_2, \dots, t_m \rangle$ matches document $d$ if and only if:
-   $$\exists p \text{ such that } p \in \text{postings}(t_1, d), \; p+1 \in \text{postings}(t_2, d), \; \dots, \; p+m-1 \in \text{postings}(t_m, d)$$
-   The span is recorded as $[p, p+m-1]$.
-
-2. **Boolean Operations:**
-   - **`AND` (Conjunction):** Intersection of candidate document sets:
-     $$\text{Docs}(A \text{ AND } B) = \text{Docs}(A) \cap \text{Docs}(B)$$
-   - **`AND NOT` (Negation):** Set difference between candidate document sets:
-     $$\text{Docs}(A \text{ AND NOT } B) = \text{Docs}(A) \setminus \text{Docs}(B)$$
-
-### Part B: Query Vector, Cosine Similarity, and Ranking
-
-1. **Query Term Weighting:**
-   - For single phrase queries and `AND` queries, all query terms are weighted with $\text{TF}=1$, $w_{\text{tf}}=1.0$.
-   - For `AND NOT` queries, only terms from the positive (first) phrase are included in the query vector.
-   $$\text{TF-IDF}(t, q) = 1.0 \times \text{IDF}(t)$$
-   $$\| \vec{q} \| = \sqrt{\sum_{t \in q} \left(\text{TF-IDF}(t, q)\right)^2}$$
-   $$\hat{q}_t = \frac{\text{TF-IDF}(t, q)}{\| \vec{q} \|}$$
-
-2. **Cosine Similarity:**
-   Since both document vectors $\vec{\hat{d}}$ and query vector $\vec{\hat{q}}$ are pre-normalized to unit length:
-   $$\text{Similarity}(q, d) = \cos(\theta) = \vec{\hat{q}} \cdot \vec{\hat{d}} = \sum_{t \in q} \hat{q}_t \times \hat{d}_{t}$$
-
-3. **Ranking:**
-   Documents in the matching set are ranked in descending order of their similarity score:
-   $$\text{Rank}(d_i) < \text{Rank}(d_j) \iff \text{Similarity}(q, d_i) \ge \text{Similarity}(q, d_j)$$
+The folder `project_datasets_Fall2026/` contains four ready-made datasets from different domains (**Healthcare, Technology, Education, Business**) that you can load to test the system on other data.
 
 ---
 
-## Benchmark Queries and Ground Truth Results
+## Mathematical Foundations
 
-All results produced by the pipeline match the official course answer key with zero discrepancy (tolerance $< 10^{-4}$):
+### Tokenization and positional index
+Text is lower-cased and split on whitespace; positions are **1-based**.
 
-### 1. Phrase Query: `"online learning"`
-- **Query Vector:** Terms = `[online, learning]`, Length $\| \vec{q} \| = 0.4096$
-  - `online`: $\text{IDF} = 0.3979$, $\text{TF-IDF} = 0.3979$, Normalized Weight $= 0.9716$
-  - `learning`: $\text{IDF} = 0.0969$, $\text{TF-IDF} = 0.0969$, Normalized Weight $= 0.2366$
-- **Matched Spans:**
-  - `d1`: starts at `1` (token range: 1–2)
-  - `d2`: starts at `1` (token range: 1–2)
-  - `d5`: starts at `1, 8` (token ranges: 1–2, 8–9)
-  - `d9`: starts at `1` (token range: 1–2)
-- **Ranking:**
-  1. **`d1`**: $\text{Score} = 1.0000$
-  2. **`d5`**: $\text{Score} = 0.4476$
-  3. **`d2`**: $\text{Score} = 0.4226$
-  4. **`d9`**: $\text{Score} = 0.1939$
+$$\text{Index}(t) = \{\, d_i : [p_1, p_2, \dots, p_k] \,\}, \qquad 1 \le p_j \le |d_i|$$
 
-### 2. Phrase Query: `"student assessment"`
-- **Query Vector:** Terms = `[student, assessment]`, Length $\| \vec{q} \| = 0.4096$
-  - `student`: $\text{IDF} = 0.0969$, $\text{TF-IDF} = 0.0969$, Normalized Weight $= 0.2366$
-  - `assessment`: $\text{IDF} = 0.3979$, $\text{TF-IDF} = 0.3979$, Normalized Weight $= 0.9716$
-- **Matched Spans:**
-  - `d3`: starts at `1` (token range: 1–2)
-  - `d5`: starts at `3` (token range: 3–4)
-  - `d8`: starts at `1, 3` (token ranges: 1–2, 3–4)
-- **Ranking:**
-  1. **`d3`**: $\text{Score} = 0.4226$
-  2. **`d5`**: $\text{Score} = 0.3051$
-  3. **`d8`**: $\text{Score} = 0.2731$
+### TF, weighted TF, DF, IDF
 
-### 3. Boolean Query: `"online learning AND student assessment"`
-- **Matching Documents:** $\{d_1, d_2, d_5, d_9\} \cap \{d_3, d_5, d_8\} = \{ \mathbf{d_5} \}$
-- **Query Vector:** Terms = `[online, learning, student, assessment]`, Length $\| \vec{q} \| = 0.5792$
-  - `online`: Normalized Weight $= 0.6870$
-  - `learning`: Normalized Weight $= 0.1673$
-  - `student`: Normalized Weight $= 0.1673$
-  - `assessment`: Normalized Weight $= 0.6870$
-- **Ranking:**
-  1. **`d5`**: $\text{Score} = 0.5322$
+$$\text{TF}(t,d) = \text{occurrences of } t \text{ in } d$$
 
-### 4. Boolean Query: `"online learning AND NOT student assessment"`
-- **Matching Documents:** $\{d_1, d_2, d_5, d_9\} \setminus \{d_3, d_5, d_8\} = \{ \mathbf{d_1, d_2, d_9} \}$
-- **Query Vector:** Terms = `[online, learning]`, Length $\| \vec{q} \| = 0.4096$
-- **Ranking:**
-  1. **`d1`**: $\text{Score} = 1.0000$
-  2. **`d2`**: $\text{Score} = 0.4226$
-  3. **`d9`**: $\text{Score} = 0.1939$
+$$w_{tf}(t,d) = \begin{cases} 1 + \log_{10}\text{TF}(t,d) & \text{TF}(t,d) > 0 \\ 0 & \text{otherwise} \end{cases}$$
+
+$$\text{DF}(t) = \bigl|\{\, d : \text{TF}(t,d) > 0 \,\}\bigr| \qquad\quad \text{IDF}(t) = \log_{10}\frac{N}{\text{DF}(t)}$$
+
+### TF-IDF and normalization
+
+$$\text{TF-IDF}(t,d) = w_{tf}(t,d) \times \text{IDF}(t)$$
+
+$$\|\vec d\| = \sqrt{\sum_{t \in V} \text{TF-IDF}(t,d)^2} \qquad\quad \hat d_t = \frac{\text{TF-IDF}(t,d)}{\|\vec d\|}$$
+
+### Phrase matching and Boolean logic
+A phrase $\langle t_1,\dots,t_m\rangle$ matches document $d$ when some position $p$ satisfies
+
+$$p \in \text{pos}(t_1,d),\; p+1 \in \text{pos}(t_2,d),\; \dots,\; p+m-1 \in \text{pos}(t_m,d)$$
+
+and the span is reported as $[p,\;p+m-1]$.
+
+$$\text{Docs}(A \text{ AND } B) = \text{Docs}(A) \cap \text{Docs}(B) \qquad \text{Docs}(A \text{ AND NOT } B) = \text{Docs}(A) \setminus \text{Docs}(B)$$
+
+### Query vector, cosine similarity, ranking
+Query weights use the same scheme as documents (`w_tf × IDF`), then the query vector is length-normalized. For `AND NOT`, only the terms of the first (positive) phrase form the query vector.
+
+$$\text{sim}(q,d) = \hat q \cdot \hat d = \sum_{t \in q} \hat q_t \, \hat d_t$$
+
+Matching documents are ranked by `sim(q,d)` in descending order.
 
 ---
 
-## Part C: Theoretical Concept Explanations
+## Graphical User Interface
 
-### 1. How positional information supports phrase queries
-A standard (non-positional) inverted index records only the set of documents containing a term. Consequently, if a document contains both "online" and "learning", a non-positional index cannot determine whether the words appear consecutively or paragraphs apart. A **Positional Index** stores the exact 1-based position of every token occurrence. To evaluate a phrase $\langle t_1, t_2, \dots, t_m \rangle$, the retrieval algorithm checks whether document $d$ contains position entries satisfying $pos(t_2) = pos(t_1) + 1, \dots, pos(t_m) = pos(t_1) + m - 1$. This eliminates false positives and enables exact multi-word span matching.
+Launch with `python GUI/app.py`. The GUI opens on a **start screen** where you choose either the **default Dataset** or **Browse for a new dataset** (any folder of `.txt` files). After that, the sidebar gives access to every stage of the pipeline.
 
-### 2. Relationship between DF and IDF, and why repeated terms affect TF
-- **DF vs. IDF:** Document Frequency ($\text{DF}$) and Inverse Document Frequency ($\text{IDF}$) share an inverse logarithmic relationship:
-  $$\text{IDF} = \log_{10}(N / \text{DF})$$
-  Terms appearing in nearly all documents (e.g. `learning` with $\text{DF}=8$, $\text{IDF}=0.0969$) have negligible discriminative power. Rare terms occurring in few documents (e.g. `digital` with $\text{DF}=1$, $\text{IDF}=1.0000$) provide high discriminative information.
-- **Repeated Terms:** A term repeated multiple times in a document increases its raw $\text{TF}$. However, the relevance of a document does not scale linearly with repetition (a document mentioning "assessment" 10 times is not 10 times more relevant than one mentioning it twice). Logarithmic dampening ($w_{\text{tf}} = 1 + \log_{10}\text{TF}$) provides sublinear scaling, ensuring appropriate weighting.
+### Positional Index
+Term → document → token positions, with a live filter box.
 
-### 3. Purpose of TF-IDF and vector normalization
-- **TF-IDF:** Balances local relevance ($w_{\text{tf}}$, how strongly a document discusses a concept) with global specificity ($\text{IDF}$, how unique that concept is across the entire collection).
-- **Vector Normalization:** Longer documents naturally contain higher token frequencies and a broader vocabulary, resulting in larger Euclidean lengths ($\| \vec{d} \|$). Without normalization, cosine similarity would inherently favor verbose documents. $L_2$ normalization projects each document vector onto a unit sphere, ensuring fair comparisons based solely on directional angle rather than magnitude.
+![Positional Index](images/gui/Screenshot%202026-11-30%20150456.png)
 
-### 4. How similarity scores are used to rank documents
-In the Vector Space Model, queries and documents are mapped into a shared $|V|$-dimensional metric space. The similarity score represents the **cosine of the angle** $\theta$ between the unit query vector and unit document vector:
-$$\text{sim}(q, d) = \cos(\theta) = \sum_{t \in q} \hat{q}_t \cdot \hat{d}_t$$
-Scores range from $0.0$ (orthogonal vectors, no shared terms) to $1.0$ (collinear vectors, identical term proportions). Retrieved documents are ranked in descending order of similarity, placing the most semantically relevant documents at the top of the search result page.
+### Term Frequency (Raw / Weighted)
+Switch between raw TF and `1 + log10(TF)`.
 
-### 5. Difference between AND and AND NOT using dataset examples
-- **`AND` (Intersection):** Requires the simultaneous presence of both phrase conditions.
-  - Documents matching `"online learning"`: $\{d_1, d_2, d_5, d_9\}$.
-  - Documents matching `"student assessment"`: $\{d_3, d_5, d_8\}$.
-  - Conjunction: $\{d_1, d_2, d_5, d_9\} \cap \{d_3, d_5, d_8\} = \{ \mathbf{d_5} \}$.
-- **`AND NOT` (Difference / Exclusion):** Selects documents that satisfy the first condition while explicitly excluding any document that satisfies the second condition.
-  - Relative complement: $\{d_1, d_2, d_5, d_9\} \setminus \{d_3, d_5, d_8\} = \{ \mathbf{d_1, d_2, d_9} \}$.
-  - Notice that $d_5$ is pruned because it also contains "student assessment".
+| Raw TF | Weighted TF |
+|---|---|
+| ![Raw TF](images/gui/Screenshot%202026-11-30%20150503.png) | ![Weighted TF](images/gui/Screenshot%202026-11-30%20150511.png) |
+
+### Document Frequency and IDF
+
+![DF and IDF](images/gui/Screenshot%202026-11-30%20150516.png)
+
+### TF-IDF Matrix
+
+![TF-IDF Matrix](images/gui/Screenshot%202026-11-30%20150523.png)
+
+### Normalized TF-IDF and Document Vector Lengths
+
+![Normalized TF-IDF](images/gui/Screenshot%202026-11-30%20150529.png)
+
+### Phrase Search
+Pick an assigned phrase or type your own. The page shows the matching documents with their position ranges, the query vector (TF, TF-IDF, normalized weight), and the cosine-similarity ranking.
+
+![Phrase Search](images/gui/Screenshot%202026-11-30%20150535.png)
+
+### Boolean Queries
+Run the assigned `AND` / `AND NOT` queries or enter two custom phrases and choose the operator.
+
+![Boolean Queries](images/gui/Screenshot%202026-11-30%20150543.png)
+
+### Tests
+Runs the verification suite from inside the application and lists every check as PASS / FAIL.
+
+![Tests](images/gui/Screenshot%202026-11-30%20150550.png)
 
 ---
 
-## Project File Structure
+## Working with Any Dataset
+
+The system does **not** depend on the Education documents.
+
+1. Prepare a folder that contains `.txt` files (any number, any names).
+2. Either pass it to the command line, or press **Browse for new dataset** in the GUI.
+3. The full pipeline runs with PySpark on that folder.
+4. Results are saved in their own folder: `output/<dataset-name>_<short-hash>/`, so different datasets never overwrite each other or the default results.
+5. All GUI pages (index, matrices, queries, tests) switch to the new dataset automatically. Document columns, vocabulary, N, DF and IDF are all derived from the data.
+
+The default dataset is opened instantly when `output/` already holds up-to-date results for it; otherwise the pipeline is re-run automatically.
+
+---
+
+## Benchmark Queries and Results
+
+Results for the assigned Education dataset. They match the course answer key (tolerance < 10⁻⁴).
+
+### 1. Phrase: `"online learning"`
+- Query vector length = **0.4095** — `online`: IDF 0.3979, normalized 0.9716 · `learning`: IDF 0.0969, normalized 0.2366
+- Matches: `d1` (1–2) · `d2` (1–2) · `d5` (1–2, 8–9) · `d9` (1–2)
+
+| Rank | Document | Cosine similarity |
+|:---:|:---:|:---:|
+| 1 | d1 | 1.0000 |
+| 2 | d5 | 0.4476 |
+| 3 | d2 | 0.4226 |
+| 4 | d9 | 0.1938 |
+
+### 2. Phrase: `"student assessment"`
+- Matches: `d3` (1–2) · `d5` (3–4) · `d8` (1–2, 3–4)
+
+| Rank | Document | Cosine similarity |
+|:---:|:---:|:---:|
+| 1 | d3 | 0.4226 |
+| 2 | d5 | 0.3051 |
+| 3 | d8 | 0.2731 |
+
+### 3. `"online learning" AND "student assessment"`
+- $\{d_1,d_2,d_5,d_9\} \cap \{d_3,d_5,d_8\} = \{d_5\}$
+- Query vector length = **0.5792** — normalized weights: online 0.6870 · learning 0.1673 · student 0.1673 · assessment 0.6870
+
+| Rank | Document | Cosine similarity |
+|:---:|:---:|:---:|
+| 1 | d5 | 0.5322 |
+
+### 4. `"online learning" AND NOT "student assessment"`
+- $\{d_1,d_2,d_5,d_9\} \setminus \{d_3,d_5,d_8\} = \{d_1,d_2,d_9\}$
+
+| Rank | Document | Cosine similarity |
+|:---:|:---:|:---:|
+| 1 | d1 | 1.0000 |
+| 2 | d2 | 0.4226 |
+| 3 | d9 | 0.1938 |
+
+---
+
+## Theoretical Concepts (Part C)
+
+**1. How positional information supports phrase queries.**
+A non-positional index only knows *which* documents contain a term, so it cannot tell whether "online" and "learning" are adjacent. A positional index stores every token position, so a phrase $\langle t_1,\dots,t_m\rangle$ is verified by checking that $pos(t_2)=pos(t_1)+1,\dots,pos(t_m)=pos(t_1)+m-1$ in the same document. This removes false positives and returns the exact span.
+
+**2. DF vs. IDF, and repeated terms.**
+$\text{IDF}=\log_{10}(N/\text{DF})$, so IDF falls as DF rises. `learning` (DF = 8, IDF = 0.0969) says little about a document, while `digital` (DF = 1, IDF = 1.0) is highly discriminative. A repeated term raises raw TF, but relevance does not grow linearly with repetition, so `1 + log10(TF)` dampens it (for example `online` appears 3 times in `d5` but its weighted TF is only 1.4771).
+
+**3. Purpose of TF-IDF and normalization.**
+TF-IDF combines how strongly a document discusses a term (local weight) with how rare the term is in the collection (global weight). Normalization divides each vector by its length so long documents are not favored simply for containing more terms; every vector then has length 1 and only its direction matters.
+
+**4. How similarity scores rank documents.**
+Query and documents live in the same $|V|$-dimensional space. The score is the cosine of the angle between the two unit vectors (0 = no shared terms, 1 = same direction). Documents are sorted from the highest score to the lowest.
+
+**5. AND vs. AND NOT (dataset example).**
+`"online learning"` → {d1, d2, d5, d9}; `"student assessment"` → {d3, d5, d8}.
+`AND` keeps the intersection → **{d5}**. `AND NOT` keeps the first set minus the second → **{d1, d2, d9}**; `d5` is removed because it also contains "student assessment".
+
+---
+
+## Project Structure
 
 ```text
 Education-IR-System/
-├── Dataset/                                # Educational text corpus (10 files)
-│   ├── d1.txt ... d10.txt
+├── Dataset/                          # Assigned Education corpus (d1–d10)
+├── project_datasets_Fall2026/        # Healthcare, Technology, Education, Business datasets
 │
-├── partA/                                  # Part A: Distributed Indexing
-│   └── positional_index_spark.py           # Spark RDD & Local Python positional indexer
+├── partA/
+│   └── positional_index_spark.py     # PySpark positional index
+├── partB/
+│   ├── tf_df_idf.py                  # Raw TF, weighted TF, DF, IDF
+│   ├── tfidf_normalization.py        # TF-IDF, vector lengths, normalization
+│   ├── phrase_boolean.py             # Phrase matching, AND, AND NOT
+│   └── similarity_ranking.py         # Query vectors, cosine similarity, ranking
 │
-├── partB/                                  # Part B: Retrieval & Scoring
-│   ├── tf_df_idf.py                        # Member 2: Raw TF, Weighted TF, DF & IDF
-│   ├── tfidf_normalization.py              # Member 3: TF-IDF matrix & vector normalization
-│   ├── phrase_boolean.py                   # Member 4: Phrase search & Boolean logic
-│   └── similarity_ranking.py               # Member 5: Cosine similarity & ranking
+├── GUI/
+│   ├── app.py                        # Main window, navigation, dataset loading
+│   ├── start_page.py                 # Start screen (default / browse dataset)
+│   ├── home.py                       # Current-dataset summary
+│   ├── pages.py                      # Index, TF, DF/IDF, TF-IDF, normalized pages
+│   ├── queries.py                    # Phrase and Boolean search pages
+│   ├── tests_page.py                 # In-app test runner
+│   ├── runner.py                     # Runs the pipeline on a chosen folder
+│   └── helpers.py                    # Data loaders, styling, tables
 │
-├── GUI/                                    # Interactive Desktop Graphical Interface
-│   ├── app.py                              # Main application window & navigation frame
-│   ├── home.py                             # Welcome dashboard & corpus overview
-│   ├── pages.py                            # Positional Index, TF, DF/IDF, TF-IDF, Norm, Search
-│   └── helpers.py                          # Data loaders, styling, custom treeview tables
+├── output/                           # Generated results (default + one folder per dataset)
+│   ├── positional_index.json
+│   ├── raw_tf.csv · weighted_tf.csv · df_idf.csv
+│   ├── tf-idf.csv · doc_lengths.csv · normalized_tfidf.csv
+│   └── query_vectors.csv · similarity_scores.csv · rankings.csv
 │
-├── output/                                 # Generated matrix artifacts
-│   ├── positional_index.json               # Positional inverted index
-│   ├── raw_tf.csv                          # Raw term frequencies
-│   ├── weighted_tf.csv                     # Sublinear log-weighted TF values
-│   ├── df_idf.csv                          # DF and IDF values per vocabulary term
-│   ├── tf-idf.csv                          # Unnormalized TF-IDF weights
-│   ├── doc_lengths.csv                     # Euclidean L2 vector lengths per document
-│   ├── normalized_tfidf.csv                # Unit-normalized TF-IDF weights
-│   ├── query_vectors.csv                   # Formatted query vectors for benchmarks
-│   ├── similarity_scores.csv               # Cosine similarities
-│   └── rankings.csv                        # Ranked document listings
-│
-├── IR_Project_Documentation_Education_Formal (2).docx # Official course documentation
-├── main.py                                 # Member 6: Master pipeline execution script
-├── test_results.py                         # Member 6: Automated verification test suite
-└── README.md                               # Project documentation (this file)
+├── images/                           # Screenshots (gui/ and cmd/)
+├── main.py                           # Runs the full pipeline
+├── test_results.py                   # Automated verification suite
+├── commands.txt                      # Quick command reference
+├── IR_Project_Documentation_Education_Final1.docx   # Full project documentation
+└── README.md
 ```
 
 ---
 
-## Installation and Dependencies
+## Installation
 
-### Prerequisites
-- **Python:** 3.10 or higher
-- **Java:** JDK 11 or higher *(Required only if executing PySpark RDD distributed mode; the system automatically falls back to the native Python indexing engine if Java/Spark is not configured)*
-- **OS:** Windows / macOS / Linux
+**Requirements**
+- Python 3.10+
+- Java 11+ (needed by PySpark)
+- `pyspark`
+- `tkinter` for the GUI (included with the standard Python installer on Windows/macOS; on Linux: `sudo apt install python3-tk`)
 
-### Setup
-Clone the repository and verify the environment:
 ```bash
 git clone <repository-url>
 cd Education-IR-System
-```
-
-Standard library packages (`json`, `math`, `os`, `re`, `csv`, `tkinter`) are included with standard Python installations. If running PySpark:
-```bash
-pip install pyspark py4j
+pip install pyspark
 ```
 
 ---
 
-## Execution Guide
+## Usage
 
-### 1. Running the Complete Pipeline
-Executes Part A, all Part B stages, exports all matrices to `output/`, and validates against the answer key:
-```bash
-python main.py
-```
-*Output snippet:*
-```text
-============================================================================
-  RUNNING COMPLETE EDUCATION IR SYSTEM PIPELINE
-============================================================================
->> STEP 1 | Part A: Positional Index Construction (Member 1) ... [OK]
->> STEP 2 | Part B: Raw TF, Weighted TF, DF & IDF (Member 2) ... [OK]
->> STEP 3 | Part B: TF-IDF & Document Normalization (Member 3) ... [OK]
->> STEP 4 | Part B: Phrase & Boolean Retrieval (Member 4) ... [OK]
->> STEP 5 | Part B: Similarity Scoring & Ranking (Member 5) ... [OK]
->> STEP 6 | Verification Suite: Comparing with Official Answer Key ... [OK]
-
-==============================
-Passed: 121   Failed: 0
-==============================
-```
-
-### 2. Running the Verification Test Suite
-Runs the 121 automated unit tests comparing all terms, postings, TF-IDF cells, document lengths, and similarity scores against the PDF answer key:
-```bash
-python test_results.py
-```
-*(Or via CLI: `python main.py --test`)*
-
-### 3. Launching the Desktop GUI
-Opens the visual exploration dashboard to inspect matrices, search terms, and test queries:
+### Graphical interface
 ```bash
 python GUI/app.py
 ```
-*(Or via CLI: `python main.py --gui`)*
+Choose **Use default Dataset** or **Browse for new dataset**, then explore the pages from the sidebar.
 
-**GUI Features:**
-- **Positional Index:** Interactive search bar for querying vocabulary terms and showing token position postings.
-- **TF Matrix:** Toggle between Raw TF and Weighted TF tables.
-- **DF & IDF:** View document frequencies and inverse document frequencies.
-- **TF-IDF & Normalized TF-IDF:** Comprehensive table displays with document vector lengths.
-- **Search & Ranking:** Live query testing for single terms, phrases, `AND`, and `AND NOT` queries with dynamic Cosine Similarity scoring.
-
-### 4. Running Ad-Hoc / Custom Search Queries
-Search the corpus directly from the terminal for any query:
+### Command line
 ```bash
-# Single term query
-python main.py --query "classroom"
+# Default Education dataset  ->  results in output/
+python main.py
 
-# Multi-word phrase query
-python main.py --query "online learning"
-
-# Boolean AND query
-python main.py --query "online learning AND student assessment"
-
-# Boolean AND NOT query
-python main.py --query "online learning AND NOT student assessment"
+# Any dataset folder and output folder
+python main.py "path/to/dataset_folder" "path/to/output_folder"
+```
+Example with one of the provided datasets:
+```bash
+python main.py "project_datasets_Fall2026/project_datasets_Fall2026/1. Healthcare" "output/healthcare"
 ```
 
-### 5. Running Individual Modules
-Each member's module can be executed independently:
+`main.py` prints the positional index and the results of each stage, and writes all tables to the output folder.
+
+### Individual stages
 ```bash
-# Part A: Positional Index
-python partA/positional_index_spark.py
-
-# Part B: Member 2 (TF, DF, IDF)
-python partB/tf_df_idf.py
-
-# Part B: Member 3 (TF-IDF & Normalization)
-python partB/tfidf_normalization.py
-
-# Part B: Member 4 (Phrase & Boolean Queries)
-python partB/phrase_boolean.py
-
-# Part B: Member 5 (Cosine Similarity & Ranking)
-python partB/similarity_ranking.py
+python partA/positional_index_spark.py     # Part A: positional index (PySpark)
+python partB/phrase_boolean.py "online learning" "student assessment"   # Part B: phrase / Boolean queries
 ```
 
 ---
 
-## Verification and Testing Summary
+## Testing
 
-The project includes an exhaustive automated verification script ([test_results.py](file:///d:/comuter%20science/project%20ir/Education-IR-System/test_results.py)) that validates all calculations against the official IS 313 answer key:
+```bash
+python test_results.py
+```
 
-| Test Group | Assertions | Description | Status |
-|---|:---:|---|:---:|
-| **Part A: Positional Index** | 29 | Terms presence, posting document IDs, and exact token positions | **PASS** |
-| **Part B: Phrase & Boolean Queries** | 6 | Phrase matching, start/end spans, `AND`, and `AND NOT` sets | **PASS** |
-| **Part B: TF, Weighted TF, DF & IDF** | 59 | Cell counts, raw TF, weighted TF, DF, and IDF across all terms | **PASS** |
-| **Part B: TF-IDF & Normalization** | 12 | 10 document vector lengths, 280 TF-IDF cells, 280 normalized cells | **PASS** |
-| **Part B: Similarity & Ranking** | 15 | Query vector lengths, cosine similarity values, and ranking orders | **PASS** |
-| **Total Test Suite** | **121** | **All tests pass with 0 failures (Tolerance $< 10^{-4}$)** | **100% PASS** |
+The verification suite checks, against the course answer key and against mathematical invariants:
+
+- **Positional index** – vocabulary, posting documents, and exact token positions
+- **Phrase & Boolean queries** – matching documents, spans, `AND`, `AND NOT`
+- **TF / weighted TF / DF / IDF** – every cell of every table
+- **TF-IDF & normalization** – TF-IDF cells, document lengths, unit length of every normalized vector
+- **Similarity & ranking** – query vector lengths, cosine scores, ranking order
+- **GUI logic & dataset flexibility** – GUI search functions and a full end-to-end run on a different dataset (Healthcare)
+
+The same suite can be run from the **Tests** page of the GUI (see the screenshot above).
 
 ---
 
-## Conclusion
+## Acknowledgments
 
-The **Education Information Storage and Retrieval System** serves as a complete, rigorous, and verifiable implementation of classical vector space search engine principles. All code modules are clean, modular, documented, tested, and ready for academic submission and evaluation.
+We would like to thank everyone who contributed to this project, and our instructors for their guidance throughout the **IS 313 – Information Storage and Retrieval** course.
+
+**Team members**
+
+| # | Name |
+|---|---|
+| 1 | _______________________ |
+| 2 | _______________________ |
+| 3 | _______________________ |
+| 4 | _______________________ |
+| 5 | _______________________ |
+| 6 | _______________________ |
