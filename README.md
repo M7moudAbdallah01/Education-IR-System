@@ -381,13 +381,3 @@ The same suite can be run from the **Tests** page of the GUI (see the screenshot
 
 We would like to thank everyone who contributed to this project, and our instructors for their guidance throughout the **IS 313 – Information Storage and Retrieval** course.
 
-**Team members**
-
-| # | Name |
-|---|---|
-| 1 | _______________________ |
-| 2 | _______________________ |
-| 3 | _______________________ |
-| 4 | _______________________ |
-| 5 | _______________________ |
-| 6 | _______________________ |
